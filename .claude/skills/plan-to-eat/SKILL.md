@@ -1,7 +1,7 @@
 ---
 name: plan-to-eat
 description: Use when the user wants to interact with Plan to Eat (plantoeat.com) via the connected plan-to-eat MCP server — viewing or updating their meal plan, managing recipes, scheduling notes/ingredients/leftovers on the planner, tracking the freezer, or working on the shopping list. Triggers on phrases like "what's on my meal plan", "plan X for Wednesday dinner", "add a note to Tuesday breakfast", "move dinner to Friday", "freeze leftovers", "what's in the freezer", "what's on my shopping list", "add milk to the shopping list", "move that to Costco".
-version: 0.8.0 # x-release-please-version
+version: 0.9.0 # x-release-please-version
 metadata:
   openclaw:
     envVars:
@@ -36,14 +36,14 @@ The server is published to npm as [`plan-to-eat-mcp`](https://www.npmjs.com/pack
 
 ```bash
 # Claude Code:
-claude mcp add plan-to-eat -- npx -y plan-to-eat-mcp@0.8.0 # x-release-please-version
+claude mcp add plan-to-eat -- npx -y plan-to-eat-mcp@0.9.0 # x-release-please-version
 
 # Claude Desktop, Cursor, Windsurf, Cline, Zed — the same stdio block:
-#   "command": "npx", "args": ["-y", "plan-to-eat-mcp@0.8.0"] # x-release-please-version
+#   "command": "npx", "args": ["-y", "plan-to-eat-mcp@0.9.0"] # x-release-please-version
 
 # To skip the per-launch npx resolve, install once and use the
 # `plan-to-eat-mcp` bin as the command with no args:
-npm i -g plan-to-eat-mcp@0.8.0 # x-release-please-version
+npm i -g plan-to-eat-mcp@0.9.0 # x-release-please-version
 ```
 
 No clone or build step. Keep the version pinned when you pass these on: `npx -y`
@@ -79,7 +79,7 @@ If a tool says the user is not signed in, or that the session is missing or has 
 4. Run this in their own terminal and paste the value at the hidden prompt:
 
    ```bash
-   npx -y -p plan-to-eat-mcp@0.8.0 plan-to-eat import-session # x-release-please-version
+   npx -y -p plan-to-eat-mcp@0.9.0 plan-to-eat import-session # x-release-please-version
    ```
 
 **Never ask them to paste the cookie or a password into the conversation, never read the session file, and never put either in a command you run.** The cookie works like a password. Email and password sign-in (`PLAN_TO_EAT_USERNAME` / `PLAN_TO_EAT_PASSWORD`) still exists but is currently blocked by a browser check on Plan to Eat's login page, so don't suggest it, and don't try to get around that check.
