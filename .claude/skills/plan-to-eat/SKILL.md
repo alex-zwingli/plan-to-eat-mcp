@@ -73,14 +73,15 @@ After installing, the host has to be restarted before the tools appear.
 
 If a tool says the user is not signed in, or that the session is missing or has expired, ask them to:
 
-1. Sign in at https://app.plantoeat.com/recipes in their browser.
-2. Open the developer tools, choose the Network tab, reload, and click the `recipes` request.
-3. Copy the whole value of the **Cookie** request header.
-4. Run this in their own terminal and paste the value at the hidden prompt:
+1. Run this in their own terminal, on the computer that runs the server:
 
    ```bash
-   npx -y -p plan-to-eat-mcp@0.9.0 plan-to-eat import-session # x-release-please-version
+   npx -y -p plan-to-eat-mcp@0.9.0 plan-to-eat login # x-release-please-version
    ```
+
+2. Sign in in the browser window it opens, then press Enter in the terminal (on Windows, close the window).
+
+It needs Chrome, Edge, Brave or Chromium. Without one, `import-session` in place of `login` explains how to copy the session from another browser.
 
 **Never ask them to paste the cookie or a password into the conversation, never read the session file, and never put either in a command you run.** The cookie works like a password. Email and password sign-in (`PLAN_TO_EAT_USERNAME` / `PLAN_TO_EAT_PASSWORD`) still exists but is currently blocked by a browser check on Plan to Eat's login page, so don't suggest it, and don't try to get around that check.
 

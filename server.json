@@ -18,14 +18,14 @@
       "environmentVariables": [
         {
           "name": "PLAN_TO_EAT_USERNAME",
-          "description": "Plan to Eat login email. Not needed with a browser session saved by `plan-to-eat import-session`.",
+          "description": "Plan to Eat login email. Not needed with a browser session saved by `plan-to-eat login`.",
           "isRequired": false,
           "format": "string",
           "isSecret": false
         },
         {
           "name": "PLAN_TO_EAT_PASSWORD",
-          "description": "Plan to Eat password. Not needed with a browser session saved by `plan-to-eat import-session`.",
+          "description": "Plan to Eat password. Not needed with a browser session saved by `plan-to-eat login`.",
           "isRequired": false,
           "format": "string",
           "isSecret": true

@@ -138,7 +138,7 @@ describe('createSession', () => {
     process.env.PLAN_TO_EAT_USERNAME = 'you@example.com';
     process.env.PLAN_TO_EAT_PASSWORD = 'pw';
     await assert.rejects(createSession().ensure(), (e: Error) =>
-      e instanceof SignInRequiredError && /browser check/.test(e.message) && /import-session/.test(e.message));
+      e instanceof SignInRequiredError && /browser check/.test(e.message) && /plan-to-eat login/.test(e.message));
     assert.equal(logins, 1);
     assert.equal(fs.existsSync(file), false);
   });

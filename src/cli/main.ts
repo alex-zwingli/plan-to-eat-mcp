@@ -5,8 +5,8 @@
 // `src/core/tools.ts` is a subcommand here, named with dashes instead of
 // underscores (`get_recipe` -> `get-recipe`; both spellings are accepted).
 //
-// `import-session` is the one command that isn't a tool: it reads a secret from
-// the terminal, which must never pass through an MCP host or a model.
+// `login` and `import-session` are the only commands that aren't tools: they
+// handle a secret, which must never pass through an MCP host or a model.
 //
 // Credentials come from the environment (see `src/core/session.ts`); a `.env`
 // in the working directory is loaded as a convenience, without overriding
@@ -20,6 +20,7 @@ import { TOOL_GROUP_LABELS, tools, toolsByName, type ToolDef, type ToolGroup } f
 import { packageVersion } from '../core/version.js';
 import { describeFields, parseToolArgs, UsageError } from './args.js';
 import { importSession, IMPORT_SESSION_COMMAND, importSessionHelp } from './import_session.js';
+import { login, LOGIN_COMMAND, loginHelp } from './login.js';
 import { renderResult } from './render.js';
 
 const BIN = 'plan-to-eat';
@@ -56,9 +57,10 @@ function globalHelp(): string {
     '  --version    Print the version.',
     '',
     'Sign in:',
-    `  ${IMPORT_SESSION_COMMAND}  Reuse the Plan to Eat session from your browser.`,
+    `  ${LOGIN_COMMAND.padEnd(IMPORT_SESSION_COMMAND.length)}  Sign in to Plan to Eat in a browser window.`,
+    `  ${IMPORT_SESSION_COMMAND}  Or paste the session from a browser you are signed in to.`,
     '',
-    'Environment (all optional once you have imported a session):',
+    'Environment (all optional once you have signed in):',
     '  PLAN_TO_EAT_USERNAME      login email',
     '  PLAN_TO_EAT_PASSWORD      password',
     `  PLAN_TO_EAT_SESSION_FILE  cookie cache (default ${sessionFilePath() ?? 'disabled'})`,
@@ -125,6 +127,16 @@ async function main(argv: string[]): Promise<number> {
   if (!command || command === 'help' || command === '--help' || command === '-h') {
     console.log(globalHelp());
     return command ? 0 : 1;
+  }
+
+  if (command === LOGIN_COMMAND) {
+    if (rest.includes('--help') || rest.includes('-h')) {
+      console.log(loginHelp(BIN));
+      return 0;
+    }
+    if (rest.length) throw new UsageError(`${LOGIN_COMMAND} takes no arguments. You sign in in the browser window.`);
+    await login();
+    return 0;
   }
 
   if (command.replace(/_/g, '-') === IMPORT_SESSION_COMMAND) {

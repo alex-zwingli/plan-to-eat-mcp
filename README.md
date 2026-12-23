@@ -64,8 +64,8 @@ you get the trial, and I get a tiny thank-you. Win/win.
 - ⌨️ **A CLI over the same tools** — every MCP tool is also a `plan-to-eat`
   subcommand, with tables for humans and `--json` for scripts. One registry
   feeds both surfaces, so they can't drift.
-- 🔐 **Uses your browser's sign-in** — sign in to Plan to Eat once in your own
-  browser, import that session, and the server keeps it cached on disk. No
+- 🔐 **Uses your browser's sign-in** — one command opens a window where you
+  sign in to Plan to Eat, and the server keeps that session cached on disk. No
   password in your config.
 - 🧰 **36 tools, all the verbs that matter** — full recipe CRUD, full
   meal-planner CRUD (add / move / duplicate / delete recipes, notes, and
@@ -138,7 +138,32 @@ The build emits CommonJS to `dist/`.
 
 Plan to Eat's login page now has a Cloudflare Turnstile check that only a real
 browser can complete, so signing in with an email and password from here fails.
-Sign in yourself and reuse that session instead:
+Sign in yourself in a browser window instead:
+
+```bash
+npx -y -p plan-to-eat-mcp plan-to-eat login
+```
+
+A separate window of Chrome, Edge, Brave or Chromium opens on the Plan to Eat
+login page. Sign in as usual, then come back to the terminal and press Enter
+(on Windows, close the window instead).
+
+The session is checked with Plan to Eat, then saved to
+`~/.plan-to-eat-session.json`, readable only by you. The MCP server and the CLI
+both use it from there, with no env vars to set.
+
+- **It expires eventually**, and only you can renew it. When the tools say your
+  session has expired, run the command again. A running MCP server picks up the
+  new session on the next call, with no restart.
+- **The session file works like a password.** Don't share it.
+- **Your everyday browser profile isn't touched.** The window uses a temporary
+  profile, so it won't have your saved passwords or extensions, and it's deleted
+  afterwards. The command never sees your password.
+
+<details>
+<summary>Signing in without one of those browsers, or on another computer</summary>
+
+Copy the session from any browser you're signed in with:
 
 1. Sign in at [app.plantoeat.com/recipes](https://app.plantoeat.com/recipes) in
    your browser.
@@ -152,24 +177,19 @@ Sign in yourself and reuse that session instead:
    npx -y -p plan-to-eat-mcp plan-to-eat import-session
    ```
 
-The session is checked with Plan to Eat, then saved to
-`~/.plan-to-eat-session.json`, readable only by you. The MCP server and the CLI
-both use it from there, with no env vars to set.
-
-- **The cookie works like a password.** Don't share it or paste it into a chat.
-- **It expires eventually**, and only you can renew it. When the tools say your
-  session has expired, repeat the steps. A running MCP server picks up the new
-  session on the next call, with no restart.
+The cookie works like a password. Don't share it or paste it into a chat.
+</details>
 
 ### Configuration
 
-Everything here is optional once you've imported a session.
+Everything here is optional once you've signed in.
 
 | Var | Default | Description |
 |---|---|---|
 | `PLAN_TO_EAT_USERNAME` | — | Plan to Eat login email. Tried only when there's no working saved session, and currently blocked by the check above. |
 | `PLAN_TO_EAT_PASSWORD` | — | Plan to Eat password. Same caveat. |
-| `PLAN_TO_EAT_SESSION_FILE` | `~/.plan-to-eat-session.json` | Where the session is saved. If you change it, set it for `import-session` too. Set to `""` to disable saving, which also disables browser sessions. |
+| `PLAN_TO_EAT_SESSION_FILE` | `~/.plan-to-eat-session.json` | Where the session is saved. If you change it, set it for `login` and `import-session` too. Set to `""` to disable saving, which also disables browser sessions. |
+| `PLAN_TO_EAT_BROWSER` | auto-detected | Path to the Chromium-based browser `login` should open. |
 
 The CLI also reads a `.env` in the working directory (shell variables win). The
 MCP server does not — MCP hosts pass env explicitly, as shown below.
@@ -435,7 +455,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { PlanToEat, type Recipe } from 'plan-to-eat-mcp';
 
-// The file `plan-to-eat import-session` writes.
+// The file `plan-to-eat login` writes.
 const file = path.join(os.homedir(), '.plan-to-eat-session.json');
 const pte = new PlanToEat();
 pte.importSession(JSON.parse(fs.readFileSync(file, 'utf8')));
@@ -533,7 +553,7 @@ Cookie-based. The client supports two flows:
    Turnstile widget. Without its token the server returns 200 with the login
    page and "Verification failed", whatever the credentials. The client reports
    that as `SignInRequiredError`.
-2. **Reuse cookies.** What `import-session` does. The app session cookie
+2. **Reuse cookies.** What `login` and `import-session` do. The app session cookie
    (`_plantoeat_4`) from a signed-in browser works on its own. The "remember me" pair `ptermid2` (user id) and
    `ptermxt2` (long-lived token) is sufficient on its own — stash those and
    skip re-login until they're invalidated. An expired session answers 401 on
@@ -584,6 +604,7 @@ src/
   cli/
     main.ts       registry -> subcommands, help, dispatch
     args.ts       argv -> Zod-validated arguments
+    login.ts      the `login` command: browser window -> session file
     import_session.ts  the `import-session` command: browser cookies -> session file
     render.ts     results -> tables (or raw JSON under --json)
   scripts/        smoke tests and the docs coverage check

@@ -6,8 +6,9 @@
 // refreshed it.
 //
 // Two ways to authenticate:
-//   - Browser session: the user signs in to Plan to Eat in their browser and
-//     saves that session with `plan-to-eat import-session`. No env vars needed.
+//   - Browser session: the user signs in to Plan to Eat in a browser, and
+//     `plan-to-eat login` (or `import-session`) saves that session. No env vars
+//     needed.
 //   - Email and password: PLAN_TO_EAT_USERNAME + PLAN_TO_EAT_PASSWORD. Used when
 //     there is no working saved session. Currently blocked upstream by a
 //     browser check on the login page.
@@ -26,8 +27,7 @@ import { parseCookieHeader, PlanToEat, type Session } from './client.js';
 export class MissingCredentialsError extends Error {
   constructor() {
     super(
-      'Not signed in to Plan to Eat. Sign in at https://app.plantoeat.com in your browser, then run ' +
-      '`npx -y -p plan-to-eat-mcp plan-to-eat import-session` in a terminal to reuse that session. ' +
+      'Not signed in to Plan to Eat. Run `npx -y -p plan-to-eat-mcp plan-to-eat login` in a terminal to sign in. ' +
       '(Or set PLAN_TO_EAT_USERNAME and PLAN_TO_EAT_PASSWORD.)',
     );
     this.name = 'MissingCredentialsError';

@@ -308,8 +308,7 @@ export function loginHoneypotName(html: string): string {
 export class SignInRequiredError extends HttpError {
   constructor(reason: string, status: number) {
     super(
-      `${reason} Sign in at ${BASE} in your browser, then run ` +
-      '`npx -y -p plan-to-eat-mcp plan-to-eat import-session` in a terminal to reuse that session.',
+      `${reason} To sign in, run \`npx -y -p plan-to-eat-mcp plan-to-eat login\` in a terminal.`,
       status,
       null,
     );
