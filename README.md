@@ -64,9 +64,9 @@ you get the trial, and I get a tiny thank-you. Win/win.
 - ⌨️ **A CLI over the same tools** — every MCP tool is also a `plan-to-eat`
   subcommand, with tables for humans and `--json` for scripts. One registry
   feeds both surfaces, so they can't drift.
-- 🔐 **Auto-auth & auto-recovery** — set your credentials once, the server
-  handles login, caches the cookie session to disk, and silently re-auths
-  whenever Plan to Eat invalidates it.
+- 🔐 **Uses your browser's sign-in** — sign in to Plan to Eat once in your own
+  browser, import that session, and the server keeps it cached on disk. No
+  password in your config.
 - 🧰 **36 tools, all the verbs that matter** — full recipe CRUD, full
   meal-planner CRUD (add / move / duplicate / delete recipes, notes, and
   ingredient entries), reorder events in a slot, leftovers as a first-class
@@ -134,13 +134,42 @@ npm run build
 The build emits CommonJS to `dist/`.
 </details>
 
+### Sign in
+
+Plan to Eat's login page now has a Cloudflare Turnstile check that only a real
+browser can complete, so signing in with an email and password from here fails.
+Sign in yourself and reuse that session instead:
+
+1. Sign in at [app.plantoeat.com/recipes](https://app.plantoeat.com/recipes) in
+   your browser.
+2. Open the developer tools (F12, or Cmd+Option+I on a Mac), choose the
+   **Network** tab, and reload the page.
+3. Click the `recipes` request. Under **Request Headers**, copy the whole value
+   of **Cookie**.
+4. Run this and paste the value when asked. It stays hidden:
+
+   ```bash
+   npx -y -p plan-to-eat-mcp plan-to-eat import-session
+   ```
+
+The session is checked with Plan to Eat, then saved to
+`~/.plan-to-eat-session.json`, readable only by you. The MCP server and the CLI
+both use it from there, with no env vars to set.
+
+- **The cookie works like a password.** Don't share it or paste it into a chat.
+- **It expires eventually**, and only you can renew it. When the tools say your
+  session has expired, repeat the steps. A running MCP server picks up the new
+  session on the next call, with no restart.
+
 ### Configuration
 
-| Var | Required | Default | Description |
-|---|---|---|---|
-| `PLAN_TO_EAT_USERNAME` | yes | — | Plan to Eat login email |
-| `PLAN_TO_EAT_PASSWORD` | yes | — | Plan to Eat password |
-| `PLAN_TO_EAT_SESSION_FILE` | no | `~/.plan-to-eat-session.json` | Where the cookie session is cached. Set to `""` to disable caching. |
+Everything here is optional once you've imported a session.
+
+| Var | Default | Description |
+|---|---|---|
+| `PLAN_TO_EAT_USERNAME` | — | Plan to Eat login email. Tried only when there's no working saved session, and currently blocked by the check above. |
+| `PLAN_TO_EAT_PASSWORD` | — | Plan to Eat password. Same caveat. |
+| `PLAN_TO_EAT_SESSION_FILE` | `~/.plan-to-eat-session.json` | Where the session is saved. If you change it, set it for `import-session` too. Set to `""` to disable saving, which also disables browser sessions. |
 
 The CLI also reads a `.env` in the working directory (shell variables win). The
 MCP server does not — MCP hosts pass env explicitly, as shown below.
@@ -149,8 +178,9 @@ MCP server does not — MCP hosts pass env explicitly, as shown below.
 
 ## 🤖 Use it with an agent
 
-Any host that can launch a **local stdio MCP server** works. The server needs
-one command, two env vars, and nothing else — no ports, no OAuth, no daemon.
+Any host that can launch a **local stdio MCP server** works. [Sign in](#sign-in)
+first; after that the server needs one command and nothing else — no ports, no
+OAuth, no daemon.
 
 ### Claude Code, the easy way: install the plugin
 
@@ -158,9 +188,6 @@ The repo ships as a Claude Code plugin — MCP server *and* both skills in one
 step:
 
 ```bash
-export PLAN_TO_EAT_USERNAME=you@example.com
-export PLAN_TO_EAT_PASSWORD=hunter2
-
 git clone https://github.com/alex-zwingli/plan-to-eat-mcp.git
 cd plan-to-eat-mcp && npm install && npm run build
 
@@ -177,17 +204,12 @@ That gives you:
 | Skill `plan-to-eat-cli` | the same, for agents driving the CLI instead |
 
 Confirm with `claude plugin details plan-to-eat@plan-to-eat` and `claude mcp list`.
-The server reads `PLAN_TO_EAT_USERNAME` / `PLAN_TO_EAT_PASSWORD` from the
-environment Claude Code was launched with, so export them in your shell profile
-rather than committing them anywhere.
+The server uses the session you saved in [Sign in](#sign-in).
 
 ### Claude Code, manually
 
 ```bash
-claude mcp add plan-to-eat \
-  --env PLAN_TO_EAT_USERNAME=you@example.com \
-  --env PLAN_TO_EAT_PASSWORD=hunter2 \
-  -- npx -y plan-to-eat-mcp
+claude mcp add plan-to-eat -- npx -y plan-to-eat-mcp
 ```
 
 Add `--scope user` to make it available in every project instead of just this
@@ -205,11 +227,7 @@ Edit `claude_desktop_config.json` — **Settings → Developer → Edit Config**
   "mcpServers": {
     "plan-to-eat": {
       "command": "npx",
-      "args": ["-y", "plan-to-eat-mcp"],
-      "env": {
-        "PLAN_TO_EAT_USERNAME": "you@example.com",
-        "PLAN_TO_EAT_PASSWORD": "hunter2"
-      }
+      "args": ["-y", "plan-to-eat-mcp"]
     }
   }
 }
@@ -227,7 +245,6 @@ custom SDK clients all take the same three things. Point them at:
 | Transport | stdio |
 | Command | `npx` |
 | Args | `["-y", "plan-to-eat-mcp"]` |
-| Env | `PLAN_TO_EAT_USERNAME`, `PLAN_TO_EAT_PASSWORD` |
 
 Most of them use the same `mcpServers` JSON block as Claude Desktop above —
 often in `.cursor/mcp.json`, `.vscode/mcp.json`, or the host's settings UI.
@@ -244,13 +261,13 @@ from a clone, the command is `node` with
 ### Verify it works
 
 ```bash
-PLAN_TO_EAT_USERNAME=you@example.com PLAN_TO_EAT_PASSWORD=hunter2 npx -y plan-to-eat-mcp
+npx -y -p plan-to-eat-mcp plan-to-eat get-counts   # your session works
+npx -y plan-to-eat-mcp                             # the server starts
 ```
 
-You should see `[plan-to-eat] mcp server ready on stdio (36 tools)` on stderr.
-That's the server waiting for a client — Ctrl-C out. If instead you get a
-credentials error, fix that before wiring up a host, where the failure is
-harder to see.
+The first prints your friend, queue, and freezer counts, or tells you to sign
+in. The second should print `[plan-to-eat] mcp server ready on stdio (36 tools)`
+on stderr. That's the server waiting for a client — Ctrl-C out.
 
 ### Teach your agent the workflows
 
@@ -413,11 +430,15 @@ merges duplicate ingredients into one line that keeps every underlying row id.
 ## 📚 Use the client as a library
 
 ```ts
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import { PlanToEat, type Recipe } from 'plan-to-eat-mcp';
 
+// The file `plan-to-eat import-session` writes.
+const file = path.join(os.homedir(), '.plan-to-eat-session.json');
 const pte = new PlanToEat();
-await pte.login(process.env.PLAN_TO_EAT_USERNAME!, process.env.PLAN_TO_EAT_PASSWORD!);
-// Or restore: pte.importSession(JSON.parse(fs.readFileSync('session.json', 'utf8')));
+pte.importSession(JSON.parse(fs.readFileSync(file, 'utf8')));
 
 const recipes = await pte.listRecipes();                    // every active recipe
 const [dumplings] = await pte.listRecipes({ search: 'pork chive' });
@@ -438,8 +459,7 @@ await pte.updateRecipe(created.id, { rating: 5 });
 await pte.deleteRecipe(created.id);
 ```
 
-The client stashes credentials internally on first login so it can transparently
-re-authenticate if the cached cookies expire mid-session.
+When the session is missing or expired, calls throw `SignInRequiredError`.
 
 The tool registry is exported too, if you want to build your own adapter over
 the same 36 capabilities:
@@ -507,12 +527,17 @@ A different style: form-encoded bodies, `text/javascript` (empty) responses. The
 
 Cookie-based. The client supports two flows:
 
-1. **Login.** `POST /login` with `login[email]` and `login[password]` plus the
+1. **Login (currently blocked).** `POST /login` with `login[email]` and `login[password]` plus the
    `authenticity_token` from the meta tag on `GET /login`. Server returns a 302
-   and sets cookies.
-2. **Reuse cookies.** The "remember me" pair `ptermid2` (user id) and
+   and sets cookies. Since late 2026 the form also carries a Cloudflare
+   Turnstile widget. Without its token the server returns 200 with the login
+   page and "Verification failed", whatever the credentials. The client reports
+   that as `SignInRequiredError`.
+2. **Reuse cookies.** What `import-session` does. The app session cookie
+   (`_plantoeat_4`) from a signed-in browser works on its own. The "remember me" pair `ptermid2` (user id) and
    `ptermxt2` (long-lived token) is sufficient on its own — stash those and
-   skip re-login until they're invalidated.
+   skip re-login until they're invalidated. An expired session answers 401 on
+   `/api/v1/*` and 302 to `/logout` elsewhere.
 
 Write requests need an `X-CSRF-Token` header. The client grabs it from the
 `<meta name="csrf-token">` tag on the `/recipes` page on demand.
@@ -559,6 +584,7 @@ src/
   cli/
     main.ts       registry -> subcommands, help, dispatch
     args.ts       argv -> Zod-validated arguments
+    import_session.ts  the `import-session` command: browser cookies -> session file
     render.ts     results -> tables (or raw JSON under --json)
   scripts/        smoke tests and the docs coverage check
   tests/          offline unit tests (fetch is stubbed)

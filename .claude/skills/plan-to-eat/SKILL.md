@@ -4,18 +4,13 @@ description: Use when the user wants to interact with Plan to Eat (plantoeat.com
 version: 0.8.0 # x-release-please-version
 metadata:
   openclaw:
-    requires:
-      env:
-        - PLAN_TO_EAT_USERNAME
-        - PLAN_TO_EAT_PASSWORD
-    primaryEnv: PLAN_TO_EAT_PASSWORD
     envVars:
       - name: PLAN_TO_EAT_USERNAME
-        required: true
-        description: Plan to Eat login email.
+        required: false
+        description: Plan to Eat login email. Not needed with an imported browser session.
       - name: PLAN_TO_EAT_PASSWORD
-        required: true
-        description: Plan to Eat password.
+        required: false
+        description: Plan to Eat password. Not needed with an imported browser session.
       - name: PLAN_TO_EAT_SESSION_FILE
         required: false
         description: Where the cookie session is cached. Set to "" to disable caching.
@@ -37,7 +32,7 @@ If the user references Plan to Eat but no `plan-to-eat__*` tools are available, 
 
 ### If it isn't installed
 
-The server is published to npm as [`plan-to-eat-mcp`](https://www.npmjs.com/package/plan-to-eat-mcp) and needs Node 18+. **Show these commands to the user rather than running them yourself** — they change the host's configuration, and the credentials must come from the user's own shell, not from you.
+The server is published to npm as [`plan-to-eat-mcp`](https://www.npmjs.com/package/plan-to-eat-mcp) and needs Node 18+. **Show these commands to the user rather than running them yourself** — they change the host's configuration, and signing in has to happen in the user's own browser and terminal, not through you.
 
 ```bash
 # Claude Code:
@@ -72,15 +67,25 @@ claude plugin marketplace add "$(pwd)"
 claude plugin install plan-to-eat@plan-to-eat
 ```
 
-**Credentials** come from two environment variables the host passes through:
+After installing, the host has to be restarted before the tools appear.
 
-| Var | Required | Default |
-|---|---|---|
-| `PLAN_TO_EAT_USERNAME` | yes | — |
-| `PLAN_TO_EAT_PASSWORD` | yes | — |
-| `PLAN_TO_EAT_SESSION_FILE` | no | `~/.plan-to-eat-session.json` |
+### Signing in
 
-Ask the user to export them in their shell profile. **Never ask them to paste a password into the conversation, and never put credentials in a command you run.** After installing, the host has to be restarted before the tools appear.
+If a tool says the user is not signed in, or that the session is missing or has expired, ask them to:
+
+1. Sign in at https://app.plantoeat.com/recipes in their browser.
+2. Open the developer tools, choose the Network tab, reload, and click the `recipes` request.
+3. Copy the whole value of the **Cookie** request header.
+4. Run this in their own terminal and paste the value at the hidden prompt:
+
+   ```bash
+   npx -y -p plan-to-eat-mcp@0.8.0 plan-to-eat import-session # x-release-please-version
+   ```
+
+**Never ask them to paste the cookie or a password into the conversation, never read the session file, and never put either in a command you run.** The cookie works like a password. Email and password sign-in (`PLAN_TO_EAT_USERNAME` / `PLAN_TO_EAT_PASSWORD`) still exists but is currently blocked by a browser check on Plan to Eat's login page, so don't suggest it, and don't try to get around that check.
+
+The running server picks up the new session on the next tool call, with no restart. Then retry what failed.
+
 
 Prefer these MCP tools when they're available: no subprocess per call, and structured results without a JSON round-trip.
 ## Core concepts
