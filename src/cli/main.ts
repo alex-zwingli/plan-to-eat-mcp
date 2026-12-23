@@ -20,7 +20,7 @@ import { TOOL_GROUP_LABELS, tools, toolsByName, type ToolDef, type ToolGroup } f
 import { packageVersion } from '../core/version.js';
 import { describeFields, parseToolArgs, UsageError } from './args.js';
 import { importSession, IMPORT_SESSION_COMMAND, importSessionHelp } from './import_session.js';
-import { login, LOGIN_COMMAND, loginHelp } from './login.js';
+import { EXISTING_PROFILE_FLAG, login, LOGIN_COMMAND, loginHelp } from './login.js';
 import { renderResult } from './render.js';
 
 const BIN = 'plan-to-eat';
@@ -134,8 +134,11 @@ async function main(argv: string[]): Promise<number> {
       console.log(loginHelp(BIN));
       return 0;
     }
-    if (rest.length) throw new UsageError(`${LOGIN_COMMAND} takes no arguments. You sign in in the browser window.`);
-    await login();
+    const existingProfile = takeFlag(rest, EXISTING_PROFILE_FLAG);
+    if (rest.length) {
+      throw new UsageError(`${LOGIN_COMMAND} only takes ${EXISTING_PROFILE_FLAG}. You sign in in the browser.`);
+    }
+    await login(existingProfile);
     return 0;
   }
 

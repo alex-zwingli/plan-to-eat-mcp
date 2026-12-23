@@ -161,6 +161,34 @@ both use it from there, with no env vars to set.
   afterwards. The command never sees your password.
 
 <details>
+<summary>Using a Chrome or Edge profile you're already signed in with</summary>
+
+1. In the profile you want to use, open
+   [app.plantoeat.com/recipes](https://app.plantoeat.com/recipes), make sure
+   you're signed in, and leave the tab open. That tab is how you choose the
+   profile.
+2. In the same browser, open `chrome://inspect/#remote-debugging` (in Edge:
+   `edge://inspect`, then **Remote debugging**) and tick **Allow remote debugging
+   for this browser instance**.
+3. Run this, press Enter, and click **Allow** when the browser asks:
+
+   ```bash
+   npx -y -p plan-to-eat-mcp plan-to-eat login --existing-profile
+   ```
+
+4. Untick the setting again.
+
+Needs Chrome 144 or newer, or a recent Edge, and Node 22 or newer. The browser
+warns that this gives an app full control over it, and that's what the setting
+does. This command only lists your open tabs to find Plan to Eat, then reads
+Plan to Eat's cookies. It doesn't change the profile.
+
+Chrome and Edge don't let a program
+[debug a real profile](https://developer.chrome.com/blog/remote-debugging-port)
+any other way, which is why it takes these steps.
+</details>
+
+<details>
 <summary>Signing in without one of those browsers, or on another computer</summary>
 
 Copy the session from any browser you're signed in with:
@@ -604,6 +632,8 @@ src/
   cli/
     main.ts       registry -> subcommands, help, dispatch
     args.ts       argv -> Zod-validated arguments
+    existing_profile.ts  its `--existing-profile` option
+    devtools.ts   the few DevTools commands both need
     login.ts      the `login` command: browser window -> session file
     import_session.ts  the `import-session` command: browser cookies -> session file
     render.ts     results -> tables (or raw JSON under --json)

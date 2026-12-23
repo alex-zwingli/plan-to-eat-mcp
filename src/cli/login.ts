@@ -10,8 +10,8 @@
 //   2. Start it again on that profile, headless and with networking blocked,
 //      only to ask it for the cookies it would send to Plan to Eat.
 //
-// The temporary profile is deleted afterwards. The user's everyday profile is
-// never opened. As in `import-session`, never print a cookie.
+// The temporary profile is deleted afterwards. With `--existing-profile` it uses
+// one of the user's own profiles instead; see `existing_profile.ts`. As in `import-session`, never print a cookie.
 
 import { spawn, type ChildProcess } from 'node:child_process';
 import * as fs from 'node:fs';
@@ -22,16 +22,18 @@ import type { Readable, Writable } from 'node:stream';
 import { SignInRequiredError } from '../core/client.js';
 import { importBrowserSession, sessionFilePath } from '../core/session.js';
 import { UsageError } from './args.js';
+import { APP, devTools, readCookieHeader } from './devtools.js';
+import { EXISTING_PROFILE_STEPS, readExistingProfile } from './existing_profile.js';
 
 export const LOGIN_COMMAND = 'login';
+export const EXISTING_PROFILE_FLAG = '--existing-profile';
 
-const APP = 'https://app.plantoeat.com';
 const QUIT_TIMEOUT_MS = 10_000;
 const READ_TIMEOUT_MS = 30_000;
 
 export function loginHelp(bin: string): string {
   return [
-    `${bin} ${LOGIN_COMMAND}`,
+    `${bin} ${LOGIN_COMMAND} [${EXISTING_PROFILE_FLAG}]`,
     '',
     'Sign in to Plan to Eat in a browser window and save the session.',
     '',
@@ -40,6 +42,18 @@ export function loginHelp(bin: string): string {
     'browser profile is not touched, and your password is never seen by this command.',
     '',
     'Run it again when the session expires.',
+    '',
+    'Options:',
+    `  ${EXISTING_PROFILE_FLAG}  use a Chrome or Edge profile you are already signed in with`,
+    '',
+    `With ${EXISTING_PROFILE_FLAG}:`,
+    '',
+    ...EXISTING_PROFILE_STEPS,
+    '3. Run the command, press Enter, and click Allow when the browser asks.',
+    '4. Untick that setting again when you are done.',
+    '',
+    'The browser will warn that this gives full control over it. The command only lists',
+    'your open tabs to find Plan to Eat, and reads the Plan to Eat cookies.',
     '',
     'Environment:',
     '  PLAN_TO_EAT_BROWSER  path to a Chromium-based browser, if yours is not found',
@@ -155,10 +169,8 @@ async function deleteProfile(profile: string): Promise<void> {
   }
 }
 
-interface Reply { id?: number; result?: Record<string, unknown>; error?: { message: string } }
-
 /** Step 2. The `Cookie` header this profile would send to Plan to Eat. */
-async function readCookieHeader(browser: string, profile: string, cancelled: Promise<never>): Promise<string> {
+async function readTemporaryProfile(browser: string, profile: string, cancelled: Promise<never>): Promise<string> {
   const child = spawn(browser, [
     ...profileArgs(profile),
     '--headless',
@@ -176,35 +188,17 @@ async function readCookieHeader(browser: string, profile: string, cancelled: Pro
   input.on('error', () => {});
   output.on('error', () => {});
 
-  const waiting = new Map<number, (reply: Reply) => void>();
+  const browserTools = devTools((message) => { input.write(`${message}\0`); });
   let buffered = '';
   output.setEncoding('utf8');
   output.on('data', (chunk: string) => {
     const messages = (buffered + chunk).split('\0');
     buffered = messages.pop() ?? '';
-    for (const message of messages) {
-      const reply = JSON.parse(message) as Reply;
-      if (reply.id !== undefined) waiting.get(reply.id)?.(reply);
-    }
+    messages.forEach(browserTools.receive);
   });
-  let lastId = 0;
-  const send = async <T>(method: string, params: object, sessionId?: string): Promise<T> => {
-    const id = ++lastId;
-    const reply = await new Promise<Reply>((resolve) => {
-      waiting.set(id, resolve);
-      input.write(`${JSON.stringify({ id, method, params, sessionId })}\0`);
-    });
-    if (reply.error) throw new Error(`${method}: ${reply.error.message}`);
-    return reply.result as T;
-  };
-
   const read = async (): Promise<string> => {
-    const { targetId } = await send<{ targetId: string }>('Target.createTarget', { url: 'about:blank' });
-    const { sessionId } = await send<{ sessionId: string }>('Target.attachToTarget', { targetId, flatten: true });
-    // Asking by URL means cookies of other sites never leave the browser.
-    const { cookies } = await send<{ cookies: { name: string; value: string }[] }>(
-      'Network.getCookies', { urls: [`${APP}/`] }, sessionId);
-    return cookies.map((c) => `${c.name}=${c.value}`).join('; ');
+    const { targetId } = await browserTools.send<{ targetId: string }>('Target.createTarget', { url: 'about:blank' });
+    return readCookieHeader(browserTools, targetId);
   };
 
   const failed = 'Could not read the session back from the browser, so nothing was saved. Try `import-session` instead.';
@@ -224,10 +218,8 @@ async function readCookieHeader(browser: string, profile: string, cancelled: Pro
   }
 }
 
-export async function login(): Promise<void> {
-  if (!sessionFilePath()) {
-    throw new UsageError('PLAN_TO_EAT_SESSION_FILE is empty, which disables saved sessions. Unset it and try again.');
-  }
+/** Sign in through a throwaway profile. Returns the `Cookie` header. */
+async function useTemporaryProfile(): Promise<string> {
   const browser = findBrowser();
 
   // Turn Ctrl+C into a rejection, so the profile below is always cleaned up.
@@ -242,22 +234,31 @@ export async function login(): Promise<void> {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'plan-to-eat-login-')); // created 0700
   try {
     await signInWindow(browser, profile, cancelled);
-    const header = await readCookieHeader(browser, profile, cancelled);
-    if (!/(^|; )(_plantoeat|pterm)/.test(header)) {
-      throw new UsageError('The browser closed before Plan to Eat loaded, so nothing was saved. Try again.');
-    }
+    return await readTemporaryProfile(browser, profile, cancelled);
+  } finally {
+    await deleteProfile(profile);
+    for (const s of signals) process.off(s, cancel);
+  }
+}
+
+export async function login(existingProfile = false): Promise<void> {
+  if (!sessionFilePath()) {
+    throw new UsageError('PLAN_TO_EAT_SESSION_FILE is empty, which disables saved sessions. Unset it and try again.');
+  }
+  const header = existingProfile ? await readExistingProfile() : await useTemporaryProfile();
+  if (!/(^|; )(_plantoeat|pterm)/.test(header)) {
+    throw new UsageError('That browser has no Plan to Eat session, so nothing was saved. Try again once the page has loaded.');
+  }
+  try {
     const file = await importBrowserSession(header);
     console.log(`Signed in. Session saved to ${file}`);
   } catch (e) {
     if (e instanceof SignInRequiredError) {
       throw new UsageError(
-        'Plan to Eat says that window was not signed in, so nothing was saved. ' +
+        'Plan to Eat says that browser was not signed in, so nothing was saved. ' +
         'Run this again and finish signing in before you come back here.',
       );
     }
     throw e;
-  } finally {
-    await deleteProfile(profile);
-    for (const s of signals) process.off(s, cancel);
   }
 }
