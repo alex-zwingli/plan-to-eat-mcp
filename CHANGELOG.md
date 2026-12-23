@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.9.0](https://github.com/alex-zwingli/plan-to-eat-mcp/compare/v0.8.0...v0.9.0) (2026-12-23)
+
+
+### Features
+
+* sign in with a browser session ([#21](https://github.com/alex-zwingli/plan-to-eat-mcp/issues/21)) ([ac08af1](https://github.com/alex-zwingli/plan-to-eat-mcp/commit/ac08af18fcaf6e9071af7fbd8cb8ebeb55a5683d)), closes [#19](https://github.com/alex-zwingli/plan-to-eat-mcp/issues/19)
+
+
+### Bug Fixes
+
+* detect the login form's honeypot field ([#18](https://github.com/alex-zwingli/plan-to-eat-mcp/issues/18)) ([5935a50](https://github.com/alex-zwingli/plan-to-eat-mcp/commit/5935a5012cb4cd8aec10fbe2dbfc6f7646654e4e))
+
 ## [0.8.0](https://github.com/alex-zwingli/plan-to-eat-mcp/compare/v0.7.3...v0.8.0) (2026-10-16)
 
 
