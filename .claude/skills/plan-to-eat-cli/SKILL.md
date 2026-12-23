@@ -5,22 +5,18 @@ version: 0.8.0 # x-release-please-version
 metadata:
   openclaw:
     requires:
-      env:
-        - PLAN_TO_EAT_USERNAME
-        - PLAN_TO_EAT_PASSWORD
       bins:
         - node
       anyBins:
         - plan-to-eat
         - npx
-    primaryEnv: PLAN_TO_EAT_PASSWORD
     envVars:
       - name: PLAN_TO_EAT_USERNAME
-        required: true
-        description: Plan to Eat login email.
+        required: false
+        description: Plan to Eat login email. Not needed with an imported browser session.
       - name: PLAN_TO_EAT_PASSWORD
-        required: true
-        description: Plan to Eat password.
+        required: false
+        description: Plan to Eat password. Not needed with an imported browser session.
       - name: PLAN_TO_EAT_SESSION_FILE
         required: false
         description: Where the cookie session is cached. Set to "" to disable caching.
@@ -68,15 +64,18 @@ with npm trusted publishing, so each tarball carries a SLSA provenance
 attestation binding it to the source repository and the commit it was built
 from; `npm audit signatures` checks the copy that actually got installed.
 
-**"Missing PLAN_TO_EAT_USERNAME and/or PLAN_TO_EAT_PASSWORD"** — credentials aren't set. They come from the environment or a `.env` in the working directory:
+**"Not signed in", or "session is missing or has expired"** — ask the user to:
 
-| Var | Required | Default |
-|---|---|---|
-| `PLAN_TO_EAT_USERNAME` | yes | — |
-| `PLAN_TO_EAT_PASSWORD` | yes | — |
-| `PLAN_TO_EAT_SESSION_FILE` | no | `~/.plan-to-eat-session.json` |
+1. Sign in at https://app.plantoeat.com/recipes in their browser.
+2. Open the developer tools, choose the Network tab, reload, and click the `recipes` request.
+3. Copy the whole value of the **Cookie** request header.
+4. Run this in their own terminal and paste the value at the hidden prompt:
 
-Ask the user to set them. **Never ask them to paste a password into the conversation, and never put credentials in a command you run** — no `PLAN_TO_EAT_PASSWORD=... plan-to-eat ...` one-liners, they land in shell history and in the transcript.
+   ```bash
+   plan-to-eat import-session
+   ```
+
+**Never ask them to paste the cookie or a password into the conversation, never read the session file, and never put either in a command you run.** The cookie works like a password. Email and password sign-in (`PLAN_TO_EAT_USERNAME` / `PLAN_TO_EAT_PASSWORD`) still exists but is currently blocked by a browser check on Plan to Eat's login page, so don't suggest it, and don't try to get around that check.
 
 If none of this works, point the user at the project README rather than trying to scrape the web app.
 
@@ -112,7 +111,7 @@ plan-to-eat add-planner-recipe --help   # arguments, which are positional, enum 
 **Quote anything with spaces**, especially note and ingredient text:
 `plan-to-eat add-planner-note "Defrost chicken" 2026-05-04 breakfast`.
 
-**Exit codes:** `0` success, `1` for bad arguments, missing credentials, or an
+**Exit codes:** `0` success, `1` for bad arguments, not being signed in, or an
 upstream error. Read stderr — argument errors name the offending flag and the
 expected type.
 

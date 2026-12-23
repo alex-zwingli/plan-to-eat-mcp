@@ -5,6 +5,10 @@
 //      and harvest the response cookies (especially the long-lived `ptermid2` /
 //      `ptermxt2` "remember me" pair).
 //   2. Subsequent requests just send those cookies. No token in a header.
+//      Since late 2026 the login page carries a Cloudflare Turnstile check that
+//      only a real browser can complete, so login() is expected to throw
+//      SignInRequiredError. importSession() with cookies from a browser the
+//      user signed in to is the route that works (see parseCookieHeader).
 //   3. Write requests (POST/PUT/DELETE) need an X-CSRF-Token header. We fetch
 //      one from the /recipes HTML page on demand.
 //
@@ -297,6 +301,50 @@ export function loginHoneypotName(html: string): string {
   return html.match(/<input type="text" name="([^"]+)" id="\1"/)?.[1] ?? '';
 }
 
+/**
+ * Plan to Eat won't serve us until the user signs in again: the session is
+ * missing or expired, or password login was refused by the browser check.
+ */
+export class SignInRequiredError extends HttpError {
+  constructor(reason: string, status: number) {
+    super(
+      `${reason} Sign in at ${BASE} in your browser, then run ` +
+      '`npx -y -p plan-to-eat-mcp plan-to-eat import-session` in a terminal to reuse that session.',
+      status,
+      null,
+    );
+    this.name = 'SignInRequiredError';
+  }
+}
+
+/** An expired session is a 401 from /api/v1 and a 302 to /logout elsewhere. */
+const isAuthFailure = (status: number): boolean => status === 401 || status === 302;
+
+const sessionExpired = (status: number): SignInRequiredError =>
+  new SignInRequiredError('Your Plan to Eat session is missing or has expired.', status);
+
+/**
+ * Turn the `Cookie` request header copied from a signed-in browser into a
+ * session. Keeps only Plan to Eat's own cookies: the app session
+ * (`_plantoeat_4` at the time of writing) and the `ptermid2` / `ptermxt2`
+ * remember-me pair. Error messages never include the input, which is as
+ * sensitive as a password.
+ */
+export function parseCookieHeader(header: string): Session {
+  const cookies: Record<string, string> = {};
+  for (const part of header.trim().replace(/^cookie:\s*/i, '').split(';')) {
+    const m = part.trim().match(/^((?:_plantoeat|pterm)\w*)=([\x21-\x7e]+)$/);
+    if (m) cookies[m[1]] = m[2];
+  }
+  if (!Object.keys(cookies).length) {
+    throw new Error(
+      'No Plan to Eat cookies found. Copy the whole value of the Cookie request header ' +
+      `from a page on ${BASE} while you are signed in.`,
+    );
+  }
+  return { cookies };
+}
+
 export class PlanToEat {
   private cookies: Record<string, string> = {};
   private csrf: string | null = null;
@@ -351,6 +399,7 @@ export class PlanToEat {
   private async csrfToken(): Promise<string> {
     if (this.csrf) return this.csrf;
     const res = await this.request('GET', '/recipes', { asJson: false });
+    if (isAuthFailure(res.status)) throw sessionExpired(res.status);
     const html = await res.text();
     const m = html.match(/<meta name="csrf-token" content="([^"]+)"/);
     if (!m) throw new Error('Could not find csrf-token on /recipes');
@@ -370,12 +419,13 @@ export class PlanToEat {
     try { parsed = JSON.parse(text); } catch { parsed = text; }
     if (!res.ok) {
       // Auto re-auth on 401/302 if we have credentials and haven't retried.
-      if (!retried && (res.status === 401 || res.status === 302) && this.creds) {
+      if (!retried && isAuthFailure(res.status) && this.creds) {
         this.csrf = null;
         this.cookies = {};
         await this.login(this.creds.email, this.creds.password);
         return this.json<T>(method, path, body, true);
       }
+      if (isAuthFailure(res.status)) throw sessionExpired(res.status);
       throw new HttpError(`${method} ${path} failed: ${res.status}`, res.status, parsed);
     }
     return parsed as T;
@@ -408,12 +458,13 @@ export class PlanToEat {
     };
     const res = await this.request(method, path, { body: params.toString(), headers, asJson: false });
     if (!res.ok) {
-      if (!retried && (res.status === 401 || res.status === 302) && this.creds) {
+      if (!retried && isAuthFailure(res.status) && this.creds) {
         this.csrf = null;
         this.cookies = {};
         await this.login(this.creds.email, this.creds.password);
         return this.form(method, path, body, true);
       }
+      if (isAuthFailure(res.status)) throw sessionExpired(res.status);
       const text = await res.text().catch(() => '');
       throw new HttpError(`${method} ${path} failed: ${res.status}`, res.status, text);
     }
@@ -464,6 +515,14 @@ export class PlanToEat {
       this.shoppingListId = null;
       this.creds = { email, password };
       return;
+    }
+    // We never have a Turnstile token to send, so if the page asks for one the
+    // password was not even considered. Don't blame the credentials.
+    if (/cf-turnstile|Verification failed/i.test(await res.text())) {
+      throw new SignInRequiredError(
+        'Plan to Eat now requires a browser check at login, so signing in with an email and password is blocked.',
+        res.status,
+      );
     }
     throw new Error(`Login failed: status ${res.status}`);
   }
@@ -583,6 +642,7 @@ export class PlanToEat {
   private async getShoppingListId(): Promise<number> {
     if (this.shoppingListId !== null) return this.shoppingListId;
     const res = await this.request('GET', '/shopping_lists', { asJson: false });
+    if (isAuthFailure(res.status)) throw sessionExpired(res.status);
     const html = await res.text();
     const m = html.match(/data-shopping-list-id="(\d+)"/);
     if (!m) throw new Error('Could not find data-shopping-list-id on /shopping_lists');

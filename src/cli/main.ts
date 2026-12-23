@@ -5,17 +5,21 @@
 // `src/core/tools.ts` is a subcommand here, named with dashes instead of
 // underscores (`get_recipe` -> `get-recipe`; both spellings are accepted).
 //
+// `import-session` is the one command that isn't a tool: it reads a secret from
+// the terminal, which must never pass through an MCP host or a model.
+//
 // Credentials come from the environment (see `src/core/session.ts`); a `.env`
 // in the working directory is loaded as a convenience, without overriding
 // variables already set in the shell.
 
 import * as dotenv from 'dotenv';
 import { z } from 'zod';
-import { HttpError } from '../core/client.js';
+import { HttpError, SignInRequiredError } from '../core/client.js';
 import { createSession, MissingCredentialsError, sessionFilePath } from '../core/session.js';
 import { TOOL_GROUP_LABELS, tools, toolsByName, type ToolDef, type ToolGroup } from '../core/tools.js';
 import { packageVersion } from '../core/version.js';
 import { describeFields, parseToolArgs, UsageError } from './args.js';
+import { importSession, IMPORT_SESSION_COMMAND, importSessionHelp } from './import_session.js';
 import { renderResult } from './render.js';
 
 const BIN = 'plan-to-eat';
@@ -51,9 +55,12 @@ function globalHelp(): string {
     '  --help, -h   Show this help, or a command\'s help.',
     '  --version    Print the version.',
     '',
-    'Environment:',
-    '  PLAN_TO_EAT_USERNAME      (required) login email',
-    '  PLAN_TO_EAT_PASSWORD      (required) password',
+    'Sign in:',
+    `  ${IMPORT_SESSION_COMMAND}  Reuse the Plan to Eat session from your browser.`,
+    '',
+    'Environment (all optional once you have imported a session):',
+    '  PLAN_TO_EAT_USERNAME      login email',
+    '  PLAN_TO_EAT_PASSWORD      password',
     `  PLAN_TO_EAT_SESSION_FILE  cookie cache (default ${sessionFilePath() ?? 'disabled'})`,
     '',
     'Commands:',
@@ -120,6 +127,21 @@ async function main(argv: string[]): Promise<number> {
     return command ? 0 : 1;
   }
 
+  if (command.replace(/_/g, '-') === IMPORT_SESSION_COMMAND) {
+    if (rest.includes('--help') || rest.includes('-h')) {
+      console.log(importSessionHelp(BIN));
+      return 0;
+    }
+    if (rest.length) {
+      throw new UsageError(
+        `${IMPORT_SESSION_COMMAND} takes no arguments. Paste the cookie when asked, ` +
+        'so it stays out of your shell history.',
+      );
+    }
+    await importSession();
+    return 0;
+  }
+
   const def = resolveTool(command);
   if (!def) {
     console.error(`Unknown command "${command}". Run \`${BIN} --help\` for the list.`);
@@ -158,7 +180,7 @@ dotenv.config({ quiet: true });
 main(process.argv.slice(2))
   .then((code) => { process.exitCode = code; })
   .catch((e: unknown) => {
-    if (e instanceof UsageError || e instanceof MissingCredentialsError) {
+    if (e instanceof UsageError || e instanceof MissingCredentialsError || e instanceof SignInRequiredError) {
       console.error(`${BIN}: ${e.message}`);
     } else if (e instanceof HttpError) {
       console.error(`${BIN}: Plan to Eat returned ${e.status}`);
