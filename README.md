@@ -1,5 +1,7 @@
 # 🍽️ plan-to-eat-mcp
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-alex-zwingli-plan-to-eat-mcp-ee761412/badge.svg)](https://www.tensorblock.co/mcp/servers/github-alex-zwingli-plan-to-eat-mcp-ee761412)
+
 > **Stop typing recipes. Start telling them.**
 > Hand your favorite LLM the keys to your Plan to Eat recipe book, planner,
 > and shopping list — over the Model Context Protocol.
